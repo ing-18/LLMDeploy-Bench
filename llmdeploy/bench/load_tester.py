@@ -76,9 +76,24 @@ async def _run_single_sse_request(
                     break
                 try:
                     obj = json.loads(data_str)
-                    delta = obj.get("choices", [{}])[0].get("delta", {}).get("content", "")
                 except json.JSONDecodeError:
                     delta = data_str
+                else:
+                    # The final usage chunk (stream_options.include_usage)
+                    # carries "choices": [], and role-only chunks may carry
+                    # null content; neither is an output token, and neither
+                    # may fail an otherwise successful stream.
+                    delta = ""
+                    if isinstance(obj, dict):
+                        choices = obj.get("choices")
+                        if isinstance(choices, list) and choices:
+                            first = choices[0]
+                            if isinstance(first, dict):
+                                chunk_delta = first.get("delta")
+                                if isinstance(chunk_delta, dict):
+                                    content = chunk_delta.get("content")
+                                    if isinstance(content, str):
+                                        delta = content
                 if delta:
                     if t_first is None:
                         t_first = time.perf_counter()
